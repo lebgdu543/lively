@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kick Wait Screen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════════════════════════════════
+       DESIGN TOKENS
+    ═══════════════════════════════════════════════ */
+    :root {
+      --crimson:      #E50914;
+      --blood:        #8B0000;
+      --neon-pink:    #FF2A6D;
+      --void:         #0A0A0F;
+      --charcoal:     #1C1C24;
+      --warm-white:   #FFF5F5;
+      --cream:        #E6DADA;
+      --green-back:   #00FF41;
+
+      --font-display: 'Syne', sans-serif;
+      --font-mono:    'DM Mono', monospace;
+      --font-body:    'DM Sans', sans-serif;
+
+      --viz-size:     380px;
+      --ring-gap:     54px;
+    }
+
+    /* ═══════════════════════════════════════════════
+       RESET & BASE
+    ═══════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--void);
+      color: var(--warm-white);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 0 — VIDEO BACKGROUND
+    ═══════════════════════════════════════════════ */
+    #bg-video {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 2s ease;
+    }
+    #bg-video.loaded { opacity: 1; }
+
+    /* Animated gradient fallback */
+    #bg-fallback {
+      position: fixed; inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 120% 80% at 50% 110%,
+          rgba(139,0,0,0.35) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 20%,
+          rgba(229,9,20,0.12) 0%, transparent 50%),
+        linear-gradient(180deg, #0A0A0F 0%, #12070A 50%, #0A0A0F 100%);
+      animation: bgBreath 8s ease-in-out infinite;
+    }
+    @keyframes bgBreath {
+      0%,100% { filter: brightness(1); }
+      50%      { filter: brightness(1.15); }
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 1 — VIGNETTE
+    ═══════════════════════════════════════════════ */
+    #vignette {
+      position: fixed; inset: 0; z-index: 1;
+      background: radial-gradient(
+        ellipse 70% 70% at 50% 50%,
+        transparent 30%,
+        rgba(10,10,15,0.92) 100%
+      );
+      pointer-events: none;
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 2 — AUDIO VISUALIZER CANVAS
+    ═══════════════════════════════════════════════ */
+    #viz-canvas {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 2;
+      width: var(--viz-size);
+      height: var(--viz-size);
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 3 — TIMER RING (SVG)
+    ═══════════════════════════════════════════════ */
+    #timer-ring-wrap {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      width: calc(var(--viz-size) + var(--ring-gap) * 2);
+      height: calc(var(--viz-size) + var(--ring-gap) * 2);
+      transition: opacity 0.4s;
+    }
+    #timer-ring-wrap.hidden { opacity: 0; pointer-events: none; }
+
+    #timer-svg {
+      width: 100%; height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+    .ring-track {
+      fill: none;
+      stroke: rgba(139,0,0,0.25);
+      stroke-width: 3;
+      stroke-linecap: round;
+    }
+    .ring-progress {
+      fill: none;
+      stroke: var(--crimson);
+      stroke-width: 3;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 6px rgba(229,9,20,0.8));
+      transition: stroke-dashoffset 1s linear;
+    }
+
+    /* Pulse ring (no timer) */
+    #pulse-ring {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      width: calc(var(--viz-size) + var(--ring-gap) * 2);
+      height: calc(var(--viz-size) + var(--ring-gap) * 2);
+      border-radius: 50%;
+      border: 2px solid rgba(229,9,20,0.4);
+      box-shadow:
+        0 0 20px rgba(229,9,20,0.3),
+        inset 0 0 20px rgba(229,9,20,0.05);
+      animation: pulseRing 2.4s ease-in-out infinite;
+      transition: opacity 0.4s;
+    }
+    #pulse-ring.hidden { opacity: 0; pointer-events: none; }
+    @keyframes pulseRing {
+      0%,100% { box-shadow: 0 0 20px rgba(229,9,20,0.3), inset 0 0 20px rgba(229,9,20,0.05); opacity: 0.7; }
+      50%      { box-shadow: 0 0 40px rgba(229,9,20,0.7), inset 0 0 40px rgba(229,9,20,0.12); opacity: 1; }
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 4 — STATUS TEXT
+    ═══════════════════════════════════════════════ */
+    #text-center {
+      position: fixed;
+      bottom: 52px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      width: min(700px, 90vw);
+    }
+
+    #status-label {
+      font-family: var(--font-body);
+      font-weight: 300;
+      font-size: clamp(10px, 1.1vw, 13px);
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: rgba(229,9,20,0.8);
+      opacity: 0;
+      animation: fadeSlideUp 0.6s 0.2s ease forwards;
+    }
+
+    #status-text {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: clamp(26px, 4vw, 52px);
+      text-align: center;
+      color: var(--warm-white);
+      text-shadow:
+        0 0 40px rgba(229,9,20,0.4),
+        0 0 80px rgba(229,9,20,0.15);
+      line-height: 1.1;
+      min-height: 1.2em;
+    }
+
+    #timer-display {
+      font-family: var(--font-mono);
+      font-size: clamp(32px, 5vw, 64px);
+      font-weight: 500;
+      color: var(--warm-white);
+      letter-spacing: 0.05em;
+      text-shadow: 0 0 30px rgba(229,9,20,0.6);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    #timer-display.visible { opacity: 1; transform: translateY(0); }
+
+    /* No-timer badge */
+    #be-back-badge {
+      display: flex; align-items: center; gap: 8px;
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 1vw, 12px);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(255,42,109,0.9);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    #be-back-badge.visible { opacity: 1; }
+    .badge-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--neon-pink);
+      box-shadow: 0 0 8px var(--neon-pink);
+      animation: badgePulse 1.6s ease-in-out infinite;
+    }
+    @keyframes badgePulse {
+      0%,100% { transform: scale(1); opacity: 1; }
+      50%      { transform: scale(1.5); opacity: 0.5; }
+    }
+
+    /* Typewriter cursor */
+    .typewriter-cursor {
+      display: inline-block;
+      width: 2px; height: 0.85em;
+      background: var(--crimson);
+      margin-left: 3px;
+      vertical-align: middle;
+      animation: blinkCursor 0.8s step-end infinite;
+    }
+    @keyframes blinkCursor { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* Completion flash */
+    #flash-overlay {
+      position: fixed; inset: 0; z-index: 9;
+      background: white;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #flash-overlay.flashing {
+      animation: flashSequence 1.5s ease forwards;
+    }
+    @keyframes flashSequence {
+      0%   { opacity: 0 }
+      10%  { opacity: 0.6 }
+      20%  { opacity: 0 }
+      35%  { opacity: 0.4 }
+      45%  { opacity: 0 }
+      60%  { opacity: 0.2 }
+      100% { opacity: 0 }
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 5 — KICK BRANDING
+    ═══════════════════════════════════════════════ */
+    #kick-brand {
+      position: fixed;
+      top: 28px; left: 32px;
+      z-index: 5;
+      display: flex; align-items: center; gap: 10px;
+      opacity: 0;
+      animation: fadeSlideUp 0.7s 0.5s ease forwards;
+    }
+    #kick-logo-mark {
+      width: 34px; height: 34px;
+      background: var(--crimson);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 16px rgba(229,9,20,0.6);
+      flex-shrink: 0;
+    }
+    #kick-logo-mark svg { width: 20px; height: 20px; fill: white; }
+    #kick-brand-text {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: 0.12em;
+      color: var(--warm-white);
+      text-transform: uppercase;
+    }
+    #kick-live-dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--crimson);
+      box-shadow: 0 0 6px var(--crimson);
+      margin-left: 6px;
+      animation: badgePulse 2s ease-in-out infinite;
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 5 — CLOCK (top right)
+    ═══════════════════════════════════════════════ */
+    #clock-wrap {
+      position: fixed;
+      top: 28px; right: 32px;
+      z-index: 5;
+      text-align: right;
+      opacity: 0;
+      animation: fadeSlideUp 0.7s 0.6s ease forwards;
+    }
+    #clock-time {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--warm-white);
+      letter-spacing: 0.06em;
+    }
+    #clock-date {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 300;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(230,218,218,0.45);
+      margin-top: 2px;
+    }
+
+    /* ═══════════════════════════════════════════════
+       LAYER 6 — CONTROL PANEL
+    ═══════════════════════════════════════════════ */
+    #control-panel {
+      position: fixed;
+      bottom: 28px; right: 28px;
+      z-index: 6;
+      display: flex; flex-direction: column; align-items: flex-end;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+    }
+    #control-panel.visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: all;
+    }
+
+    .ctrl-row {
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .ctrl-card {
+      background: rgba(28,28,36,0.92);
+      border: 1px solid rgba(229,9,20,0.18);
+      border-radius: 10px;
+      backdrop-filter: blur(20px);
+      padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+      min-width: 240px;
+    }
+
+    .ctrl-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(229,9,20,0.7);
+      margin-bottom: 2px;
+    }
+
+    .ctrl-select, .ctrl-input {
+      width: 100%;
+      background: rgba(10,10,15,0.8);
+      border: 1px solid rgba(229,9,20,0.25);
+      border-radius: 6px;
+      color: var(--warm-white);
+      font-family: var(--font-body);
+      font-size: 13px;
+      padding: 7px 10px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    .ctrl-select:focus, .ctrl-input:focus {
+      border-color: var(--crimson);
+      box-shadow: 0 0 0 2px rgba(229,9,20,0.2);
+    }
+    .ctrl-select option {
+      background: #1C1C24;
+    }
+
+    .ctrl-btn {
+      background: rgba(229,9,20,0.15);
+      border: 1px solid rgba(229,9,20,0.35);
+      border-radius: 7px;
+      color: var(--warm-white);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      padding: 8px 14px;
+      cursor: pointer;
+      transition: background 0.2s, box-shadow 0.2s;
+      white-space: nowrap;
+    }
+    .ctrl-btn:hover {
+      background: rgba(229,9,20,0.3);
+      box-shadow: 0 0 10px rgba(229,9,20,0.3);
+    }
+    .ctrl-btn.active {
+      background: var(--crimson);
+      box-shadow: 0 0 16px rgba(229,9,20,0.5);
+    }
+
+    .ctrl-toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .ctrl-toggle-label {
+      font-family: var(--font-body);
+      font-size: 12px;
+      color: var(--cream);
+    }
+    .toggle-switch {
+      position: relative; width: 36px; height: 20px;
+      cursor: pointer;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0;
+      background: rgba(139,0,0,0.4);
+      border-radius: 20px;
+      transition: background 0.3s;
+    }
+    .toggle-switch input:checked + .toggle-track { background: var(--crimson); }
+    .toggle-thumb {
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 14px; height: 14px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.3s;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+    }
+    .toggle-switch input:checked ~ .toggle-thumb { transform: translateX(16px); }
+
+    .slider-input {
+      -webkit-appearance: none;
+      width: 100%; height: 3px;
+      background: rgba(139,0,0,0.4);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    .slider-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--crimson);
+      box-shadow: 0 0 6px rgba(229,9,20,0.6);
+      cursor: pointer;
+    }
+
+    /* Hint button (always visible) */
+    #panel-hint {
+      position: fixed;
+      bottom: 28px; right: 28px;
+      z-index: 6;
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      background: rgba(28,28,36,0.85);
+      border: 1px solid rgba(229,9,20,0.3);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: opacity 0.3s, box-shadow 0.3s;
+      opacity: 0.5;
+    }
+    #panel-hint:hover { opacity: 1; box-shadow: 0 0 12px rgba(229,9,20,0.4); }
+    #panel-hint svg { width: 16px; height: 16px; stroke: var(--crimson); fill: none; }
+
+    /* Timer presets row */
+    .timer-presets {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .preset-btn {
+      background: rgba(10,10,15,0.8);
+      border: 1px solid rgba(229,9,20,0.25);
+      border-radius: 5px;
+      color: var(--cream);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 4px 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .preset-btn:hover, .preset-btn.active {
+      background: rgba(229,9,20,0.2);
+      border-color: var(--crimson);
+      color: var(--warm-white);
+    }
+
+    /* No-audio indicator */
+    #no-audio-msg {
+      position: fixed;
+      bottom: 28px; left: 32px;
+      z-index: 6;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: rgba(230,218,218,0.3);
+      display: none;
+    }
+    #no-audio-msg.show { display: block; }
+
+    /* ═══════════════════════════════════════════════
+       ANIMATIONS
+    ═══════════════════════════════════════════════ */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Scan line subtle texture */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      z-index: 8;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.03) 2px,
+        rgba(0,0,0,0.03) 4px
+      );
+      pointer-events: none;
+    }
+
+    /* ═══════════════════════════════════════════════
+       LIVELY WALLPAPER — hide scrollbars, overflow
+    ═══════════════════════════════════════════════ */
+    ::-webkit-scrollbar { display: none; }
+
+    /* Completion state green override */
+    body.completed #status-text {
+      color: var(--green-back);
+      text-shadow: 0 0 40px rgba(0,255,65,0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Layer 0: Background -->
+  <video id="bg-video" loop muted playsinline></video>
+  <div id="bg-fallback"></div>
+
+  <!-- Layer 1: Vignette -->
+  <div id="vignette"></div>
+
+  <!-- Layer 2: Visualizer Canvas -->
+  <canvas id="viz-canvas"></canvas>
+
+  <!-- Layer 3: Timer Ring -->
+  <div id="timer-ring-wrap" class="hidden">
+    <svg id="timer-svg" viewBox="0 0 500 500">
+      <circle class="ring-track"    cx="250" cy="250" r="235" />
+      <circle class="ring-progress" cx="250" cy="250" r="235"
+              id="ring-arc" />
+    </svg>
+  </div>
+
+  <!-- Layer 3b: Pulse ring (no timer) -->
+  <div id="pulse-ring"></div>
+
+  <!-- Layer 4: Status text -->
+  <div id="text-center">
+    <div id="status-label">Stream Status</div>
+    <div id="status-text"><span id="status-text-inner"></span><span class="typewriter-cursor" id="tw-cursor"></span></div>
+    <div id="timer-display">00:00</div>
+    <div id="be-back-badge">
+      <div class="badge-dot"></div>
+      <span>Be Back Soon</span>
+    </div>
+  </div>
+
+  <!-- Layer 5: Branding -->
+  <div id="kick-brand">
+    <div id="kick-logo-mark">
+      <!-- Kick-style K lettermark -->
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M5 3h4v7.5L16 3h5L13 12l8 9h-5l-7-8.5V21H5V3z"/>
+      </svg>
+    </div>
+    <div id="kick-brand-text">Kick<span id="kick-live-dot"></span></div>
+  </div>
+
+  <!-- Layer 5: Clock -->
+  <div id="clock-wrap">
+    <div id="clock-time">00:00</div>
+    <div id="clock-date">Sunday</div>
+  </div>
+
+  <!-- Flash overlay -->
+  <div id="flash-overlay"></div>
+
+  <!-- Layer 6: Control panel hint button -->
+  <div id="panel-hint" title="Controls (or move mouse to bottom-right)">
+    <svg viewBox="0 0 24 24" stroke-width="1.8">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/>
+    </svg>
+  </div>
+
+  <!-- Layer 6: Control Panel -->
+  <div id="control-panel">
+
+    <!-- Status text card -->
+    <div class="ctrl-card">
+      <div class="ctrl-label">Status Message</div>
+      <select class="ctrl-select" id="preset-select">
+        <option value="Going to grab coffee ☕">Going to grab coffee ☕</option>
+        <option value="Bio break - BRB 🚻">Bio break - BRB 🚻</option>
+        <option value="Grabbing food 🍕">Grabbing food 🍕</option>
+        <option value="Technical difficulties 🔧">Technical difficulties 🔧</option>
+        <option value="Personal reasons - Just wait ⏳">Personal reasons - Just wait ⏳</option>
+        <option value="Be right back!">Be right back!</option>
+        <option value="__custom__">Custom message...</option>
+      </select>
+      <input class="ctrl-input" id="custom-input" type="text"
+             placeholder="Type custom message (max 40 chars)"
+             maxlength="40" style="display:none" />
+    </div>
+
+    <!-- Timer card -->
+    <div class="ctrl-card">
+      <div class="ctrl-toggle-row">
+        <span class="ctrl-toggle-label">Countdown Timer</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="timer-toggle" />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+      <div id="timer-controls" style="display:none; flex-direction:column; gap:8px;">
+        <div class="ctrl-label">Quick Select</div>
+        <div class="timer-presets">
+          <button class="preset-btn" data-secs="300">5m</button>
+          <button class="preset-btn active" data-secs="600">10m</button>
+          <button class="preset-btn" data-secs="900">15m</button>
+          <button class="preset-btn" data-secs="1800">30m</button>
+        </div>
+        <div class="ctrl-row" style="gap:6px">
+          <input class="ctrl-input" id="custom-timer-input" type="text"
+                 placeholder="MM:SS" style="width:80px; text-align:center; font-family:var(--font-mono)" />
+          <button class="ctrl-btn" id="start-timer-btn">START</button>
+          <button class="ctrl-btn" id="reset-timer-btn">↺</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visualizer card -->
+    <div class="ctrl-card">
+      <div class="ctrl-label">Visualizer</div>
+      <select class="ctrl-select" id="viz-style-select">
+        <option value="neon-ring">Neon Ring</option>
+        <option value="decibel-pulse">Decibel Pulse</option>
+        <option value="kick-classic">Kick Classic</option>
+      </select>
+      <div class="ctrl-label" style="margin-top:4px">Sensitivity</div>
+      <input type="range" class="slider-input" id="viz-sensitivity"
+             min="10" max="200" step="5" value="80" />
+      <div class="ctrl-toggle-row" style="margin-top:4px">
+        <span class="ctrl-toggle-label">🎵 Enable Audio</span>
+        <button class="ctrl-btn" id="enable-audio-btn">Allow</button>
+      </div>
+      <div id="audio-device-wrap" style="display:none; flex-direction:column; gap:6px;">
+        <div class="ctrl-label">Input Device</div>
+        <select class="ctrl-select" id="audio-device-select">
+          <option value="">— Select device —</option>
+        </select>
+      </div>
+
+      <!-- Output audio -->
+      <div style="height:1px; background:rgba(229,9,20,0.12); margin:4px 0;"></div>
+      <div class="ctrl-toggle-row">
+        <span class="ctrl-toggle-label">🔊 Output Audio</span>
+        <button class="ctrl-btn" id="enable-output-btn">Capture</button>
+      </div>
+      <div id="output-device-wrap" style="display:none; flex-direction:column; gap:6px;">
+        <div class="ctrl-label">Output Device</div>
+        <select class="ctrl-select" id="output-device-select">
+          <option value="">— Select device —</option>
+        </select>
+        <div style="font-family:var(--font-mono); font-size:9px; color:rgba(230,218,218,0.35); line-height:1.5;">
+          Captures system loopback.<br/>Switch device then click Capture again.
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- No audio indicator -->
+  <div id="no-audio-msg">🔇 No Audio Source</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   KICK WAIT SCREEN — Main Application
+   Steps 3–10 implemented below
+═══════════════════════════════════════════════ */
+
+// ── CONFIG ──────────────────────────────────────
+const CFG = {
+  statusText:  "Going to grab coffee ☕",
+  timerSecs:   600,
+  timerActive: false,
+  vizStyle:    'neon-ring',
+  sensitivity: 80,
+};
+
+// ── DOM REFS ─────────────────────────────────────
+const statusTextEl    = document.getElementById('status-text-inner');
+const twCursor        = document.getElementById('tw-cursor');
+const timerDisplay    = document.getElementById('timer-display');
+const beBackBadge     = document.getElementById('be-back-badge');
+const timerRingWrap   = document.getElementById('timer-ring-wrap');
+const pulseRing       = document.getElementById('pulse-ring');
+const ringArc         = document.getElementById('ring-arc');
+const flashOverlay    = document.getElementById('flash-overlay');
+const controlPanel    = document.getElementById('control-panel');
+const panelHint       = document.getElementById('panel-hint');
+const presetSelect    = document.getElementById('preset-select');
+const customInput     = document.getElementById('custom-input');
+const timerToggle     = document.getElementById('timer-toggle');
+const timerControls   = document.getElementById('timer-controls');
+const customTimerIn   = document.getElementById('custom-timer-input');
+const startTimerBtn   = document.getElementById('start-timer-btn');
+const resetTimerBtn   = document.getElementById('reset-timer-btn');
+const vizStyleSelect  = document.getElementById('viz-style-select');
+const vizSensitivity  = document.getElementById('viz-sensitivity');
+const enableAudioBtn  = document.getElementById('enable-audio-btn');
+const noAudioMsg      = document.getElementById('no-audio-msg');
+const clockTime       = document.getElementById('clock-time');
+const clockDate       = document.getElementById('clock-date');
+const vizCanvas       = document.getElementById('viz-canvas');
+const ctx2d           = vizCanvas.getContext('2d');
+
+// ── CANVAS SIZING ────────────────────────────────
+function resizeCanvas() {
+  const size = Math.min(window.innerWidth, window.innerHeight) * 0.42;
+  vizCanvas.width  = size;
+  vizCanvas.height = size;
+  vizCanvas.style.width  = size + 'px';
+  vizCanvas.style.height = size + 'px';
+  document.documentElement.style.setProperty('--viz-size', size + 'px');
+  document.documentElement.style.setProperty('--ring-gap', Math.round(size * 0.14) + 'px');
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ── TYPEWRITER ───────────────────────────────────
+let typewriterTimeout = null;
+function typewrite(text, speed = 38) {
+  clearTimeout(typewriterTimeout);
+  statusTextEl.textContent = '';
+  twCursor.style.display = 'inline-block';
+  let i = 0;
+  function tick() {
+    if (i < text.length) {
+      statusTextEl.textContent += text[i++];
+      typewriterTimeout = setTimeout(tick, speed);
+    } else {
+      // hide cursor after done
+      setTimeout(() => { twCursor.style.display = 'none'; }, 1200);
+    }
+  }
+  tick();
+}
+
+// initial typewrite
+setTimeout(() => typewrite(CFG.statusText), 600);
+
+// ── CLOCK ────────────────────────────────────────
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  const s = String(now.getSeconds()).padStart(2,'0');
+  clockTime.textContent = `${h}:${m}:${s}`;
+  clockDate.textContent = `${DAYS[now.getDay()]} · ${MONTHS[now.getMonth()]} ${now.getDate()}`;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ── TIMER SYSTEM ─────────────────────────────────
+const RING_R   = 235;
+const RING_C   = 2 * Math.PI * RING_R;
+let timerTotal    = CFG.timerSecs;
+let timerRemain   = CFG.timerSecs;
+let timerInterval = null;
+let timerRunning  = false;
+let selectedPresetSecs = 600;
+
+ringArc.style.strokeDasharray  = RING_C;
+ringArc.style.strokeDashoffset = 0;
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+
+function updateRing(remain, total) {
+  const pct = total > 0 ? remain / total : 1;
+  const offset = RING_C * (1 - pct);
+  ringArc.style.strokeDashoffset = offset;
+  // Color shift: crimson → blood as time runs out
+  const r = Math.round(229 - (229-139) * (1-pct));
+  const g = Math.round(9   - (9-0)    * (1-pct));
+  const b = Math.round(20  - (20-0)   * (1-pct));
+  ringArc.style.stroke = `rgb(${r},${g},${b})`;
+  ringArc.style.filter = `drop-shadow(0 0 ${4+6*pct}px rgba(229,9,20,${0.5+0.4*pct}))`;
+}
+
+function setTimerState(enabled) {
+  CFG.timerActive = enabled;
+  if (enabled) {
+    timerRingWrap.classList.remove('hidden');
+    pulseRing.classList.add('hidden');
+    timerDisplay.classList.add('visible');
+    beBackBadge.classList.remove('visible');
+  } else {
+    stopTimer();
+    timerRingWrap.classList.add('hidden');
+    pulseRing.classList.remove('hidden');
+    timerDisplay.classList.remove('visible');
+    beBackBadge.classList.add('visible');
+  }
+}
+
+function startTimer() {
+  if (timerRunning) return;
+  timerRunning = true;
+  startTimerBtn.textContent = 'PAUSE';
+  timerInterval = setInterval(() => {
+    if (timerRemain > 0) {
+      timerRemain--;
+      timerDisplay.textContent = fmtTime(timerRemain);
+      updateRing(timerRemain, timerTotal);
+    } else {
+      timerComplete();
+    }
+  }, 1000);
+}
+
+function pauseTimer() {
+  timerRunning = false;
+  clearInterval(timerInterval);
+  startTimerBtn.textContent = 'START';
+}
+
+function stopTimer() {
+  pauseTimer();
+}
+
+function resetTimer() {
+  pauseTimer();
+  timerRemain = timerTotal;
+  timerDisplay.textContent = fmtTime(timerRemain);
+  updateRing(timerRemain, timerTotal);
+  startTimerBtn.textContent = 'START';
+}
+
+function timerComplete() {
+  stopTimer();
+  // Flash screen
+  flashOverlay.classList.add('flashing');
+  setTimeout(() => flashOverlay.classList.remove('flashing'), 1600);
+  // Completion text
+  document.body.classList.add('completed');
+  typewrite("Back now! 🎉");
+  beBackBadge.style.color = 'var(--green-back)';
+  setTimeout(() => {
+    document.body.classList.remove('completed');
+    beBackBadge.style.color = '';
+    typewrite(CFG.statusText);
+    resetTimer();
+  }, 10000);
+}
+
+startTimerBtn.addEventListener('click', () => {
+  if (timerRunning) pauseTimer(); else startTimer();
+});
+resetTimerBtn.addEventListener('click', resetTimer);
+
+// Preset buttons
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedPresetSecs = parseInt(btn.dataset.secs);
+    timerTotal = selectedPresetSecs;
+    timerRemain = selectedPresetSecs;
+    timerDisplay.textContent = fmtTime(timerRemain);
+    updateRing(timerRemain, timerTotal);
+    startTimerBtn.textContent = 'START';
+    timerRunning = false;
+    clearInterval(timerInterval);
+  });
+});
+
+// Custom timer input
+customTimerIn.addEventListener('change', () => {
+  const val = customTimerIn.value.trim();
+  const parts = val.split(':');
+  let secs = 0;
+  if (parts.length === 2) secs = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+  else if (parts.length === 1) secs = parseInt(parts[0]) * 60;
+  if (secs > 0) {
+    timerTotal = secs; timerRemain = secs;
+    timerDisplay.textContent = fmtTime(timerRemain);
+    updateRing(timerRemain, timerTotal);
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  }
+});
+
+timerToggle.addEventListener('change', () => {
+  timerControls.style.display = timerToggle.checked ? 'flex' : 'none';
+  setTimerState(timerToggle.checked);
+});
+
+// Initialize ring and display
+timerDisplay.textContent = fmtTime(timerRemain);
+updateRing(timerRemain, timerTotal);
+setTimerState(false); // start in no-timer mode
+
+// ── STATUS TEXT ──────────────────────────────────
+presetSelect.addEventListener('change', () => {
+  if (presetSelect.value === '__custom__') {
+    customInput.style.display = 'block';
+    customInput.focus();
+  } else {
+    customInput.style.display = 'none';
+    CFG.statusText = presetSelect.value;
+    typewrite(CFG.statusText);
+  }
+});
+
+customInput.addEventListener('input', () => {
+  if (customInput.value.trim()) {
+    CFG.statusText = customInput.value;
+    typewrite(CFG.statusText);
+  }
+});
+
+// ── CONTROL PANEL SHOW/HIDE ──────────────────────
+let panelTimeout = null;
+let panelOpen = false;
+
+function showPanel() {
+  controlPanel.classList.add('visible');
+  panelHint.style.opacity = '0';
+  clearTimeout(panelTimeout);
+  panelTimeout = setTimeout(hidePanel, 6000);
+}
+function hidePanel() {
+  controlPanel.classList.remove('visible');
+  panelHint.style.opacity = '0.5';
+}
+
+// Mouse proximity bottom-right or hover hint
+document.addEventListener('mousemove', (e) => {
+  const distRight  = window.innerWidth  - e.clientX;
+  const distBottom = window.innerHeight - e.clientY;
+  if (distRight < 280 && distBottom < 220) {
+    showPanel();
+  }
+});
+panelHint.addEventListener('click', () => {
+  if (panelOpen) { hidePanel(); panelOpen = false; }
+  else { showPanel(); panelOpen = true; clearTimeout(panelTimeout); }
+});
+controlPanel.addEventListener('mouseenter', () => clearTimeout(panelTimeout));
+controlPanel.addEventListener('mouseleave', () => {
+  panelTimeout = setTimeout(hidePanel, 2000);
+  panelOpen = false;
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 't') {
+    timerToggle.checked = !timerToggle.checked;
+    timerToggle.dispatchEvent(new Event('change'));
+  }
+  if (e.ctrlKey && e.key === 'p') {
+    if (panelOpen) { hidePanel(); panelOpen = false; }
+    else { showPanel(); panelOpen = true; clearTimeout(panelTimeout); }
+  }
+});
+
+// ── AUDIO VISUALIZER ────────────────────────────
+let analyser = null;
+let dataArray = null;
+let audioContext = null;
+let vizAnimFrame = null;
+let audioConnected = false;
+let demoMode = true; // demo animation until real audio
+
+// Demo mode: generate synthetic frequency data
+function demoData(t) {
+  const arr = new Float32Array(128);
+  for (let i = 0; i < arr.length; i++) {
+    const freq = i / arr.length;
+    const base = Math.sin(t * 0.8 + freq * 8) * 0.3 + 0.3;
+    const beat = Math.pow(Math.abs(Math.sin(t * 1.4)), 3) * (1 - freq * 0.7);
+    arr[i] = (base + beat * 0.5) * 0.85;
+  }
+  return arr;
+}
+
+const audioDeviceWrap   = document.getElementById('audio-device-wrap');
+const audioDeviceSelect = document.getElementById('audio-device-select');
+const enableOutputBtn   = document.getElementById('enable-output-btn');
+const outputDeviceWrap  = document.getElementById('output-device-wrap');
+const outputDeviceSelect = document.getElementById('output-device-select');
+
+// ── Shared: connect any MediaStream to the analyser ──────────────
+async function connectStream(stream, statusBtn, successLabel) {
+  if (audioContext) {
+    try { await audioContext.close(); } catch(_) {}
+    audioContext = null; analyser = null;
+  }
+  audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioContext.createMediaStreamSource(stream);
+  analyser = audioContext.createAnalyser();
+  analyser.fftSize = 256;
+  analyser.smoothingTimeConstant = 0.8;
+  source.connect(analyser);
+  dataArray = new Uint8Array(analyser.frequencyBinCount);
+  audioConnected = true;
+  demoMode = false;
+  noAudioMsg.classList.remove('show');
+  statusBtn.textContent = successLabel;
+  statusBtn.classList.add('active');
+}
+
+// ── INPUT devices ────────────────────────────────────────────────
+async function populateInputDevices() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter(d => d.kind === 'audioinput');
+    audioDeviceSelect.innerHTML = '';
+    inputs.forEach((d, i) => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Microphone ${i + 1}`;
+      audioDeviceSelect.appendChild(opt);
+    });
+    audioDeviceWrap.style.display = inputs.length > 0 ? 'flex' : 'none';
+  } catch (e) { console.warn('Could not enumerate input devices:', e); }
+}
+
+async function initAudio(deviceId) {
+  const constraints = {
+    audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+    video: false
+  };
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    await connectStream(stream, enableAudioBtn, '✓ Input');
+    // Deactivate output if it was active
+    enableOutputBtn.textContent = 'Capture';
+    enableOutputBtn.classList.remove('active');
+    await populateInputDevices();
+  } catch (err) {
+    console.warn('Input audio capture failed:', err);
+    noAudioMsg.classList.add('show');
+    demoMode = true;
+  }
+}
+
+enableAudioBtn.addEventListener('click', () => initAudio());
+audioDeviceSelect.addEventListener('change', () => {
+  if (audioDeviceSelect.value) initAudio(audioDeviceSelect.value);
+});
+
+// ── OUTPUT devices (loopback via getDisplayMedia) ────────────────
+async function populateOutputDevices() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter(d => d.kind === 'audiooutput');
+    outputDeviceSelect.innerHTML = '';
+    if (outputs.length === 0) {
+      const opt = document.createElement('option');
+      opt.textContent = 'System Default';
+      outputDeviceSelect.appendChild(opt);
+    } else {
+      outputs.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Speaker / Output ${i + 1}`;
+        outputDeviceSelect.appendChild(opt);
+      });
+    }
+    outputDeviceWrap.style.display = 'flex';
+  } catch (e) { console.warn('Could not enumerate output devices:', e); }
+}
+
+async function initOutputAudio() {
+  try {
+    // getDisplayMedia with audio:true captures system loopback on Windows/Chrome
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        sampleRate: 44100,
+        channelCount: 2
+      },
+      video: { width: 1, height: 1 } // minimal video required by some browsers
+    });
+
+    // Drop the video track immediately — we only want audio
+    stream.getVideoTracks().forEach(t => t.stop());
+
+    if (!stream.getAudioTracks().length) {
+      throw new Error('No audio track in display media stream. Make sure "Share system audio" is checked.');
+    }
+
+    await connectStream(stream, enableOutputBtn, '✓ Output');
+    // Deactivate input if it was active
+    enableAudioBtn.textContent = 'Allow';
+    enableAudioBtn.classList.remove('active');
+    await populateOutputDevices();
+
+    // Auto-stop if the user ends the capture from the browser's UI
+    stream.getAudioTracks()[0].addEventListener('ended', () => {
+      enableOutputBtn.textContent = 'Capture';
+      enableOutputBtn.classList.remove('active');
+      demoMode = true;
+      audioConnected = false;
+    });
+  } catch (err) {
+    console.warn('Output audio capture failed:', err);
+    noAudioMsg.classList.add('show');
+    // Show a helpful tooltip on the button
+    enableOutputBtn.textContent = 'Retry';
+    demoMode = true;
+  }
+}
+
+enableOutputBtn.addEventListener('click', initOutputAudio);
+
+// Re-capture when user picks a different output (they need to share again)
+outputDeviceSelect.addEventListener('change', () => {
+  enableOutputBtn.textContent = 'Capture';
+  enableOutputBtn.classList.remove('active');
+  demoMode = true;
+  audioConnected = false;
+});
+
+
+// Sensitivity
+vizSensitivity.addEventListener('input', () => {
+  CFG.sensitivity = parseInt(vizSensitivity.value);
+});
+
+// ── DRAW VISUALIZER ──────────────────────────────
+const VIZ_STYLES = { NEON: 'neon-ring', PULSE: 'decibel-pulse', CLASSIC: 'kick-classic' };
+
+vizStyleSelect.addEventListener('change', () => {
+  CFG.vizStyle = vizStyleSelect.value;
+});
+
+let smoothedEnergy = 0;
+let smoothBars = null;
+
+function drawVisualizer(ts) {
+  vizAnimFrame = requestAnimationFrame(drawVisualizer);
+  const W = vizCanvas.width;
+  const H = vizCanvas.height;
+  const cx = W / 2, cy = H / 2;
+  const t = ts / 1000;
+
+  // Get frequency data
+  let freqData;
+  if (!demoMode && analyser) {
+    analyser.getByteFrequencyData(dataArray);
+    freqData = Array.from(dataArray).map(v => v / 255);
+  } else {
+    freqData = Array.from(demoData(t));
+  }
+
+  // Sensitivity scaling
+  const sens = CFG.sensitivity / 100;
+  freqData = freqData.map(v => Math.min(1, v * sens));
+
+  // Smooth bars
+  if (!smoothBars || smoothBars.length !== freqData.length) {
+    smoothBars = new Float32Array(freqData.length);
+  }
+  const ATK = 0.25, REL = 0.08;
+  for (let i = 0; i < freqData.length; i++) {
+    const diff = freqData[i] - smoothBars[i];
+    smoothBars[i] += diff * (diff > 0 ? ATK : REL);
+  }
+
+  // RMS energy
+  const rms = Math.sqrt(smoothBars.reduce((a, v) => a + v * v, 0) / smoothBars.length);
+  smoothedEnergy += (rms - smoothedEnergy) * 0.15;
+
+  ctx2d.clearRect(0, 0, W, H);
+
+  if (CFG.vizStyle === 'neon-ring') {
+    drawNeonRing(ctx2d, cx, cy, W, smoothBars, smoothedEnergy, t);
+  } else if (CFG.vizStyle === 'decibel-pulse') {
+    drawDecibelPulse(ctx2d, cx, cy, W, smoothedEnergy, t);
+  } else {
+    drawKickClassic(ctx2d, cx, cy, W, smoothedEnergy, t);
+  }
+}
+
+function drawNeonRing(ctx, cx, cy, W, bars, energy, t) {
+  const numBars  = 64;
+  const maxR     = W * 0.44;
+  const minR     = W * 0.28;
+  const barW     = (2 * Math.PI / numBars) * maxR * 0.6;
+
+  // Soft background glow
+  const glowR = minR + (maxR - minR) * 0.5;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR * 1.1);
+  grad.addColorStop(0, `rgba(139,0,0,${0.06 + energy * 0.12})`);
+  grad.addColorStop(1, 'transparent');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, glowR * 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < numBars; i++) {
+    const angle  = (i / numBars) * Math.PI * 2 - Math.PI / 2;
+    const step   = Math.floor((i / numBars) * bars.length);
+    const amp    = bars[step] || 0;
+    const barLen = minR * 0.15 + amp * (maxR - minR) * 0.85;
+
+    const x1 = cx + Math.cos(angle) * minR;
+    const y1 = cy + Math.sin(angle) * minR;
+    const x2 = cx + Math.cos(angle) * (minR + barLen);
+    const y2 = cy + Math.sin(angle) * (minR + barLen);
+
+    // Gradient color: blood→crimson→neon-pink
+    const t01 = amp;
+    let r, g, b;
+    if (t01 < 0.5) {
+      r = Math.round(139 + (229 - 139) * (t01 / 0.5));
+      g = Math.round(0   + (9   - 0)   * (t01 / 0.5));
+      b = 0;
+    } else {
+      r = Math.round(229 + (255 - 229) * ((t01 - 0.5) / 0.5));
+      g = Math.round(9   + (42  - 9)   * ((t01 - 0.5) / 0.5));
+      b = Math.round(0   + (109 - 0)   * ((t01 - 0.5) / 0.5));
+    }
+
+    ctx.save();
+    ctx.strokeStyle = `rgb(${r},${g},${b})`;
+    ctx.lineWidth   = Math.max(1.5, barW * 0.38);
+    ctx.lineCap     = 'round';
+    ctx.shadowColor = `rgb(${r},${g},${b})`;
+    ctx.shadowBlur  = 6 + amp * 10;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Center circle fill
+  const cGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, minR * 0.92);
+  cGrad.addColorStop(0, `rgba(10,10,15,${0.9 - energy * 0.2})`);
+  cGrad.addColorStop(1, 'rgba(10,10,15,0)');
+  ctx.fillStyle = cGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, minR * 0.92, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawDecibelPulse(ctx, cx, cy, W, energy, t) {
+  const numRings = 5;
+  for (let i = numRings; i >= 0; i--) {
+    const baseR = (W * 0.12) + i * (W * 0.07);
+    const wave  = Math.sin(t * 2.5 - i * 0.6) * 0.03;
+    const r     = baseR * (1 + energy * 0.6 + wave);
+    const alpha = (1 - i / numRings) * (0.15 + energy * 0.35);
+
+    const t01 = 1 - i / numRings;
+    const ri = Math.round(139 + (229 - 139) * t01);
+    const gi = Math.round(0   + 9  * t01);
+
+    ctx.strokeStyle = `rgb(${ri},${gi},0)`;
+    ctx.lineWidth   = 1.5 + i * 0.4;
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = `rgba(229,9,20,${alpha})`;
+    ctx.shadowBlur  = 8 + energy * 18;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur  = 0;
+
+  // Center dot
+  const dotR = W * 0.04 * (1 + energy * 0.5);
+  const dGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, dotR);
+  dGrad.addColorStop(0, '#FF2A6D');
+  dGrad.addColorStop(1, 'transparent');
+  ctx.fillStyle = dGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, dotR, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawKickClassic(ctx, cx, cy, W, energy, t) {
+  const r = W * 0.36;
+
+  // Track ring
+  ctx.strokeStyle = 'rgba(139,0,0,0.2)';
+  ctx.lineWidth   = 6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Fill arc = energy level (like volume knob)
+  const endAngle = -Math.PI / 2 + (Math.PI * 2) * Math.min(1, energy * 2.5);
+  const fillGrad = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+  fillGrad.addColorStop(0, '#8B0000');
+  fillGrad.addColorStop(0.5, '#E50914');
+  fillGrad.addColorStop(1, '#FF2A6D');
+  ctx.strokeStyle = fillGrad;
+  ctx.lineWidth   = 6;
+  ctx.lineCap     = 'round';
+  ctx.shadowColor = '#E50914';
+  ctx.shadowBlur  = 12 + energy * 20;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI / 2, endAngle);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Center "K" dot
+  ctx.fillStyle = `rgba(229,9,20,${0.3 + energy * 0.5})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, W * 0.06, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Start rendering loop
+drawVisualizer(0);
+
+// ── LIVELY WALLPAPER INTEGRATION ─────────────────
+// Lively calls window.livelyPropertyListener(name, val) when user changes props
+window.livelyPropertyListener = function(name, val) {
+  switch(name) {
+    case 'StatusText':
+      const presets = [
+        "Going to grab coffee ☕", "Bio break - BRB 🚻", "Grabbing food 🍕",
+        "Technical difficulties 🔧", "Personal reasons - Just wait ⏳", "Be right back!"
+      ];
+      if (presets[val]) {
+        CFG.statusText = presets[val];
+        typewrite(CFG.statusText);
+      }
+      break;
+    case 'CustomText':
+      if (val && val.trim()) {
+        CFG.statusText = val.trim();
+        typewrite(CFG.statusText);
+      }
+      break;
+    case 'EnableTimer':
+      timerToggle.checked = val;
+      timerToggle.dispatchEvent(new Event('change'));
+      break;
+    case 'TimerPreset': {
+      const presetMap = [300, 600, 900, 1800];
+      if (presetMap[val] !== undefined) {
+        timerTotal = presetMap[val];
+        timerRemain = timerTotal;
+        timerDisplay.textContent = fmtTime(timerRemain);
+        updateRing(timerRemain, timerTotal);
+      }
+      break;
+    }
+    case 'TimerCustomSeconds':
+      timerTotal = val; timerRemain = val;
+      timerDisplay.textContent = fmtTime(timerRemain);
+      updateRing(timerRemain, timerTotal);
+      break;
+    case 'VisualizerStyle': {
+      const vsMap = ['neon-ring', 'decibel-pulse', 'kick-classic'];
+      CFG.vizStyle = vsMap[val] || 'neon-ring';
+      vizStyleSelect.value = CFG.vizStyle;
+      break;
+    }
+    case 'VisualizerSensitivity':
+      CFG.sensitivity = val;
+      vizSensitivity.value = val;
+      break;
+    case 'OverlayOpacity':
+      document.getElementById('vignette').style.opacity = val / 100;
+      break;
+  }
+};
+
+// Lively wallpaper pause/resume (called by Lively when fullscreen app detected)
+window.livelyWallpaperPlaybackChanged = function(isPaused) {
+  if (isPaused) {
+    cancelAnimationFrame(vizAnimFrame);
+  } else {
+    drawVisualizer(0);
+  }
+};
+
+// ── EDGE CASES ───────────────────────────────────
+// Retry audio connection if it was lost
+setInterval(() => {
+  if (!audioConnected) return;
+  if (audioContext && audioContext.state === 'suspended') {
+    audioContext.resume().catch(() => {});
+  }
+}, 5000);
+
+</script>
+</body>
+</html>

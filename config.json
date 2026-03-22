@@ -1,0 +1,12 @@
+{
+  "statusText": "Going to grab coffee ☕",
+  "customText": "",
+  "enableTimer": false,
+  "timerSeconds": 600,
+  "visualizerStyle": "neon-ring",
+  "visualizerSensitivity": 80,
+  "overlayOpacity": 75,
+  "backgroundColor": "#0A0A0F",
+  "primaryColor": "#E50914",
+  "accentColor": "#FF2A6D"
+}

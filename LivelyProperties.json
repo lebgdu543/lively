@@ -1,0 +1,66 @@
+{
+  "StatusText": {
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Going to grab coffee ☕",
+      "Bio break - BRB 🚻",
+      "Grabbing food 🍕",
+      "Technical difficulties 🔧",
+      "Personal reasons - Just wait ⏳",
+      "Be right back!"
+    ],
+    "text": "Status Message"
+  },
+  "CustomText": {
+    "type": "textbox",
+    "value": "",
+    "text": "Custom Message (overrides above)"
+  },
+  "EnableTimer": {
+    "type": "checkbox",
+    "value": false,
+    "text": "Enable Countdown Timer"
+  },
+  "TimerPreset": {
+    "type": "dropdown",
+    "value": 1,
+    "items": ["5 minutes", "10 minutes", "15 minutes", "30 minutes", "Custom"],
+    "text": "Timer Duration"
+  },
+  "TimerCustomSeconds": {
+    "type": "slider",
+    "value": 600,
+    "min": 60,
+    "max": 3600,
+    "step": 30,
+    "text": "Custom Timer (seconds)"
+  },
+  "VisualizerStyle": {
+    "type": "dropdown",
+    "value": 0,
+    "items": ["Neon Ring", "Decibel Pulse", "Kick Classic"],
+    "text": "Visualizer Style"
+  },
+  "VisualizerSensitivity": {
+    "type": "slider",
+    "value": 80,
+    "min": 10,
+    "max": 200,
+    "step": 5,
+    "text": "Visualizer Sensitivity"
+  },
+  "OverlayOpacity": {
+    "type": "slider",
+    "value": 75,
+    "min": 0,
+    "max": 100,
+    "step": 5,
+    "text": "Background Overlay Opacity (%)"
+  },
+  "PrimaryColor": {
+    "type": "color",
+    "value": "ff1a1a2e",
+    "text": "Background Color"
+  }
+}
